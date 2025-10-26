@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MediTrack — Personal Health Reminder</title>
+  <meta name="description" content="MediTrack — medicine, water & appointment reminders (local only). Save/export data, responsive and mobile-friendly." />
+  <style>
+    :root{--bg:#f6fafb;--card:#ffffff;--muted:#6b7280;--accent:#0ea5a4;--danger:#ef4444;--glass:rgba(255,255,255,0.6)}
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial;color:#0f172a;background:linear-gradient(180deg,#ecfeff 0%,#f8fafc 100%);-webkit-font-smoothing:antialiased}
+    .app{max-width:1000px;margin:18px auto;padding:16px}
+    header{display:flex;gap:12px;align-items:center;justify-content:space-between}
+    h1{margin:0;font-size:1.25rem}
+    .controls{display:flex;gap:8px;align-items:center}
+    button{background:var(--accent);color:white;border:0;padding:8px 12px;border-radius:10px;cursor:pointer}
+    .card{background:var(--card);border-radius:14px;padding:14px;box-shadow:0 6px 20px rgba(2,6,23,0.06);margin-top:14px}
+    .grid{display:grid;grid-template-columns:1fr;gap:12px}
+    @media(min-width:880px){.grid{grid-template-columns:1fr 380px}}
+    label{font-size:0.85rem;color:var(--muted)}
+    input,select,textarea{width:100%;padding:8px;margin-top:6px;border-radius:8px;border:1px solid #e6eef0}
+    .row{display:flex;gap:8px}
+    .small{padding:6px 8px;font-size:0.9rem}
+    .list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+    .item{display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:10px;background:linear-gradient(180deg,#fff,#fbfeff);border:1px solid #eef6f6}
+    .muted{color:var(--muted);font-size:0.9rem}
+    .pill{background:#eef9f9;border-radius:999px;padding:6px 10px;font-size:0.8rem}
+    .danger{background:var(--danger);}
+    footer{margin-top:18px;text-align:center;color:var(--muted);font-size:0.85rem}
+    .tabs{display:flex;gap:6px}
+    .tab{padding:8px;border-radius:10px;cursor:pointer}
+    .tab.active{background:var(--accent);color:white}
+    .tiny{font-size:0.8rem;color:var(--muted)}
+    .spacer{height:8px}
+    .actions{display:flex;gap:8px}
+    .note{font-size:0.9rem;color:var(--muted)}
+    .clock{font-weight:600}
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header>
+      <div>
+        <h1>MediTrack</h1>
+        <div class="tiny">Medicine • Water • Appointments — fully local (saved on your device)</div>
+      </div>
+      <div class="controls">
+        <div class="tabs" id="viewTabs">
+          <div class="tab active" data-view="dashboard">Dashboard</div>
+          <div class="tab" data-view="meds">Medicines</div>
+          <div class="tab" data-view="water">Water</div>
+          <div class="tab" data-view="appts">Appointments</div>
+        </div>
+        <button id="backupBtn" title="Export data">Export</button>
+        <button id="importBtn" title="Import data">Import</button>
+      </div>
+    </header>
+
+    <main class="grid">
+      <section>
+        <!-- Dashboard -->
+        <div class="card" id="dashboard">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div class="muted">Welcome back</div>
+              <div class="clock" id="nowClock">--:--</div>
+            </div>
+            <div style="text-align:right">
+              <div class="muted">Notifications</div>
+              <div id="notifStatus" class="pill">Not configured</div>
+            </div>
+          </div>
+
+          <div class="spacer"></div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <div class="card" style="min-width:180px;padding:12px;flex:1">
+              <div class="muted">Next Medicine</div>
+              <div id="nextMed" class="pill">—</div>
+            </div>
+            <div class="card" style="min-width:180px;padding:12px;flex:1">
+              <div class="muted">Water Today</div>
+              <div id="waterToday" class="pill">0 / 8</div>
+            </div>
+            <div class="card" style="min-width:180px;padding:12px;flex:1">
+              <div class="muted">Upcoming Appointments</div>
+              <div id="upcomingAppt" class="pill">—</div>
+            </div>
+          </div>
+
+          <div class="spacer"></div>
+
+          <div>
+            <div class="muted">Daily health tip</div>
+            <div id="dailyTip" style="margin-top:8px">Loading tip...</div>
+          </div>
+        </div>
+
+        <!-- Medicines management -->
+        <div class="card" id="meds" style="display:none">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div class="muted">Medicines</div>
+              <div class="tiny">Add your medicines, doses and set reminder times</div>
+            </div>
+            <div class="actions">
+              <button id="addMedBtn">Add</button>
+              <button id="toggleAll">Toggle all</button>
+            </div>
+          </div>
+
+          <div class="spacer"></div>
+
+          <div id="medList" class="list"></div>
+
+          <template id="medTemplate">
+            <div class="item medItem">
+              <div style="flex:1">
+                <div><strong class="medName">Name</strong> <span class="muted medDose">(dose)</span></div>
+                <div class="muted medTimes">Times</div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center">
+                <button class="editMed small">Edit</button>
+                <button class="deleteMed small">Delete</button>
+              </div>
+            </div>
+          </template>
+
+          <div id="medFormWrap" style="display:none;margin-top:10px">
+            <div>
+              <label>Medicine name</label>
+              <input id="medName" placeholder="e.g. Paracetamol" />
+              <label>Dose (optional)</label>
+              <input id="medDose" placeholder="e.g. 500mg" />
+              <label>Times (comma-separated, 24h e.g. 08:00,13:00,20:00)</label>
+              <input id="medTimes" placeholder="08:00,13:00" />
+              <div style="display:flex;gap:8px;margin-top:8px">
+                <button id="saveMedBtn">Save</button>
+                <button id="cancelMedBtn" class="small">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Water -->
+        <div class="card" id="water" style="display:none">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div class="muted">Water Tracker</div>
+              <div class="tiny">Tap to add cups and track your daily goal</div>
+            </div>
+            <div>
+              <label>Daily goal (cups)</label>
+              <input id="waterGoal" type="number" min="1" value="8" style="width:90px;" />
+            </div>
+          </div>
+
+          <div class="spacer"></div>
+
+          <div style="display:flex;gap:8px;align-items:center">
+            <button id="addCupBtn">+ Add cup</button>
+            <button id="undoCupBtn" class="small">Undo</button>
+            <button id="resetWaterBtn" class="small">Reset day</button>
+            <div style="margin-left:auto" class="muted">Today: <span id="waterCount">0</span></div>
+          </div>
+
+          <div class="spacer"></div>
+
+          <div id="waterHistory" class="list"></div>
+        </div>
+
+        <!-- Appointments -->
+        <div class="card" id="appts" style="display:none">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div class="muted">Appointments</div>
+              <div class="tiny">Track doctor visits & get reminders</div>
+            </div>
+            <div class="actions">
+              <button id="addApptBtn">Add</button>
+            </div>
+          </div>
+
+          <div class="spacer"></div>
+
+          <div id="apptList" class="list"></div>
+
+          <div id="apptFormWrap" style="display:none">
+            <label>Title</label>
+            <input id="apptTitle" placeholder="Doctor with Dr. Sharma" />
+            <label>Date & time</label>
+            <input id="apptDatetime" type="datetime-local" />
+            <label>Notes (optional)</label>
+            <textarea id="apptNotes" rows="2"></textarea>
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <button id="saveApptBtn">Save</button>
+              <button id="cancelApptBtn" class="small">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside>
+        <div class="card">
+          <div class="muted">Permissions</div>
+          <div style="margin-top:8px">
+            <button id="requestNotif">Allow Notifications</button>
+            <div class="muted tiny" style="margin-top:8px">If you allow notifications, MediTrack will show reminders while the app is open. For background alarms you must install as PWA and allow notifications; persistent background scheduling requires a server push (not included).</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="muted">Quick actions</div>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+            <button id="exportData">Download backup</button>
+            <button id="clearAll" class="small">Clear all data</button>
+            <button id="installPWA" class="small">Install as App (PWA)</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="muted">About</div>
+          <div class="note" style="margin-top:8px">All data is kept locally in your browser (IndexedDB). You can export/import JSON backup to move to another device. Works on phone and desktop.</div>
+        </div>
+      </aside>
+    </main>
+
+    <footer>
+      Built with ❤️ — Save/export your data. Tip: on mobile, add to Home Screen for best experience.
+    </footer>
+  </div>
+
+  <script>
+  // ------------------ Small IndexedDB wrapper ------------------
+  function openDB(name='meditrack-db', version=1){
+    return new Promise((resolve, reject)=>{
+      const rq = indexedDB.open(name, version);
+      rq.onupgradeneeded = e => {
+        const db = e.target.result;
+        if(!db.objectStoreNames.contains('meds')) db.createObjectStore('meds',{keyPath:'id'});
+        if(!db.objectStoreNames.contains('appts')) db.createObjectStore('appts',{keyPath:'id'});
+        if(!db.objectStoreNames.contains('water')) db.createObjectStore('water',{keyPath:'date'});
+        if(!db.objectStoreNames.contains('meta')) db.createObjectStore('meta',{keyPath:'k'});
+      }
+      rq.onsuccess = e => resolve(e.target.result);
+      rq.onerror = e => reject(e.target.error);
+    })
+  }
+  async function idbPut(store, value){
+    const db = await DB; return new Promise((res,rej)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(value);tx.oncomplete=()=>res();tx.onerror=e=>rej(e)})
+  }
+  async function idbGet(store, key){const db=await DB;return new Promise((res,rej)=>{const tx=db.transaction(store);const r=tx.objectStore(store).get(key);r.onsuccess=e=>res(e.target.result);r.onerror=e=>rej(e)})}
+  async function idbGetAll(store){const db=await DB;return new Promise((res,rej)=>{const tx=db.transaction(store);const r=tx.objectStore(store).getAll();r.onsuccess=e=>res(e.target.result);r.onerror=e=>rej(e)})}
+  async function idbDelete(store,key){const db=await DB;return new Promise((res,rej)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).delete(key);tx.oncomplete=()=>res();tx.onerror=e=>rej(e)})}
+
+  // ------------------ Utilities ------------------
+  const uid = ()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8)
+  function timeNowHM(){const d=new Date();return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
+  function toHHMM(dt){const d=new Date(dt);const hh=String(d.getHours()).padStart(2,'0');const mm=String(d.getMinutes()).padStart(2,'0');return hh+":"+mm}
+
+  // ------------------ App state & init ------------------
+  const DB = openDB();
+  let notifPermission = (Notification && Notification.permission) || 'default';
+
+  // simple health tips
+  const tips = [
+    'Drink a glass of water when you wake up to rehydrate.',
+    'Take a short walk after a meal to aid digestion.',
+    'Set medicines at the same times each day to form a habit.',
+    'Keep a small notepad to record symptoms daily.',
+    'If in doubt about medicines, consult your doctor.'
+  ];
+
+  // ------------------ DOM refs ------------------
+  const nowClock = document.getElementById('nowClock');
+  const notifStatus = document.getElementById('notifStatus');
+  const dailyTipEl = document.getElementById('dailyTip');
+  const nextMedEl = document.getElementById('nextMed');
+  const waterTodayEl = document.getElementById('waterToday');
+  const upcomingApptEl = document.getElementById('upcomingAppt');
+
+  // view tabs
+  document.querySelectorAll('[data-view]').forEach(t=>t.addEventListener('click',e=>switchView(e.target.dataset.view)));
+  document.getElementById('viewTabs').addEventListener('click', e=>{const t=e.target.closest('.tab'); if(t){document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active')); t.classList.add('active'); switchView(t.dataset.view)}})
+  function switchView(v){['dashboard','meds','water','appts'].forEach(id=>document.getElementById(id).style.display=(id===v)?'block':'none')}
+
+  // ------------------ Notification helpers ------------------
+  async function requestNotifications(){
+    if(!('Notification' in window)) return alert('Notifications not supported in this browser');
+    const p = await Notification.requestPermission(); notifPermission = p; updateNotifUI();
+    if(p==='granted'){
+      // try to register service worker (we create a blob sw below)
+      await registerSW();
+      alert('Notifications allowed. Reminders will appear while app is open. For background reminders, install as PWA and keep notifications enabled.');
+    }
+  }
+  function updateNotifUI(){ notifStatus.textContent = notifPermission; }
+
+  // show a notification (while page open)
+  async function showReminder(title, body){
+    if(Notification && Notification.permission==='granted'){
+      try{
+        // try via service worker for better behavior
+        if(navigator.serviceWorker && navigator.serviceWorker.controller){
+          navigator.serviceWorker.getRegistration().then(reg=>{
+            if(reg && reg.showNotification) reg.showNotification(title,{body,tag:uid()});
+            else new Notification(title,{body});
+          })
+        } else new Notification(title,{body});
+      }catch(e){console.warn('notif failed',e);}
+    }
+    // also play a short beep
+    try{const ctx=new (window.AudioContext||window.webkitAudioContext)();const o=ctx.createOscillator();o.type='sine';o.frequency.value=880;o.connect(ctx.destination);o.start();setTimeout(()=>{o.stop();ctx.close()},350)}catch(e){}
+  }
+
+  // ------------------ Service worker & manifest created from blobs ------------------
+  async function registerSW(){
+    if(!('serviceWorker' in navigator)) return;
+    const swCode = `self.addEventListener('install', e=>{self.skipWaiting();});
+    self.addEventListener('activate', e=>{self.clients.claim();});
+    // respond to messages (we can show notifications from SW when page asks)
+    self.addEventListener('message', e=>{
+      const d = e.data || {};
+      if(d.cmd==='showNotification'){
+        self.registration.showNotification(d.title || 'MediTrack', {body: d.body || '', tag: d.tag || 'meditrack'});
+      }
+    });`;
+    try{
+      const blob = new Blob([swCode],{type:'text/javascript'});
+      const url = URL.createObjectURL(blob);
+      await navigator.serviceWorker.register(url).then(reg=>console.log('sw reg',reg)).catch(e=>console.warn('sw reg fail',e));
+    }catch(e){console.warn(e)}
+  }
+
+  // create manifest blob to support install prompt
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e)=>{e.preventDefault(); deferredPrompt=e; document.getElementById('installPWA').style.display='inline-block'})
+  document.getElementById('installPWA').addEventListener('click', async ()=>{
+    if(deferredPrompt){deferredPrompt.prompt(); const {outcome} = await deferredPrompt.userChoice; deferredPrompt=null;}
+    else alert('On supporting browsers, use browser menu -> Add to Home screen.');
+  })
+
+  // ------------------ Medicines logic ------------------
+  const medListEl = document.getElementById('medList');
+  const medTemplate = document.getElementById('medTemplate');
+  const addMedBtn = document.getElementById('addMedBtn');
+  const medFormWrap = document.getElementById('medFormWrap');
+  const medName = document.getElementById('medName');
+  const medDose = document.getElementById('medDose');
+  const medTimes = document.getElementById('medTimes');
+  const saveMedBtn = document.getElementById('saveMedBtn');
+  const cancelMedBtn = document.getElementById('cancelMedBtn');
+  let editingMedId = null;
+
+  addMedBtn.addEventListener('click', ()=>{medFormWrap.style.display='block'; medName.focus();});
+  cancelMedBtn.addEventListener('click', ()=>{medFormWrap.style.display='none'; medName.value=''; medDose.value=''; medTimes.value=''; editingMedId=null});
+
+  saveMedBtn.addEventListener('click', async ()=>{
+    const name = medName.value.trim(); if(!name) return alert('Enter medicine name');
+    const dose = medDose.value.trim(); const times = medTimes.value.split(',').map(t=>t.trim()).filter(Boolean);
+    const rec = {id: editingMedId || uid(), name, dose, times, active:true};
+    await idbPut('meds', rec); medFormWrap.style.display='none'; medName.value=''; medDose.value=''; medTimes.value=''; editingMedId=null; await renderMeds();
+  })
+
+  document.getElementById('toggleAll').addEventListener('click', async ()=>{
+    const all = await idbGetAll('meds'); for(const m of all){m.active = !m.active; await idbPut('meds', m)} await renderMeds();
+  })
+
+  async function renderMeds(){ medListEl.innerHTML=''; const all = await idbGetAll('meds'); if(!all.length) medListEl.innerHTML='<div class="muted">No medicines yet</div>';
+    all.sort((a,b)=>a.name.localeCompare(b.name));
+    for(const m of all){const t = medTemplate.content.cloneNode(true); t.querySelector('.medName').textContent = m.name; t.querySelector('.medDose').textContent = m.dose?('('+m.dose+')') : ''; t.querySelector('.medTimes').textContent = m.times.length? m.times.join(', ') : 'No times set'; const root = t.querySelector('.medItem');
+      root.querySelector('.editMed').addEventListener('click', ()=>{editingMedId=m.id; medFormWrap.style.display='block'; medName.value=m.name; medDose.value=m.dose || ''; medTimes.value=m.times.join(', ')});
+      root.querySelector('.deleteMed').addEventListener('click', async ()=>{ if(confirm('Delete this medicine?')){ await idbDelete('meds', m.id); await renderMeds(); }});
+      medListEl.appendChild(t);
+    }
+    updateDashboard();
+  }
+
+  // ------------------ Appointments ------------------
+  const apptList = document.getElementById('apptList');
+  const addApptBtn = document.getElementById('addApptBtn');
+  const apptFormWrap = document.getElementById('apptFormWrap');
+  const apptTitle = document.getElementById('apptTitle');
+  const apptDatetime = document.getElementById('apptDatetime');
+  const apptNotes = document.getElementById('apptNotes');
+  const saveApptBtn = document.getElementById('saveApptBtn');
+  const cancelApptBtn = document.getElementById('cancelApptBtn');
+  let editingApptId = null;
+
+  addApptBtn.addEventListener('click', ()=>{apptFormWrap.style.display='block'; apptTitle.focus();});
+  cancelApptBtn.addEventListener('click', ()=>{apptFormWrap.style.display='none'; apptTitle.value=''; apptDatetime.value=''; apptNotes.value=''; editingApptId=null});
+  saveApptBtn.addEventListener('click', async ()=>{
+    if(!apptTitle.value.trim() || !apptDatetime.value) return alert('Enter title and date/time');
+    const rec={id: editingApptId||uid(), title: apptTitle.value.trim(), datetime: apptDatetime.value, notes: apptNotes.value};
+    await idbPut('appts', rec); apptFormWrap.style.display='none'; apptTitle.value=''; apptDatetime.value=''; apptNotes.value=''; editingApptId=null; await renderAppts();
+  })
+
+  async function renderAppts(){ apptList.innerHTML=''; const all = await idbGetAll('appts'); if(!all.length) apptList.innerHTML='<div class="muted">No appointments</div>';
+    all.sort((a,b)=> new Date(a.datetime)-new Date(b.datetime));
+    for(const a of all){ const el = document.createElement('div'); el.className='item'; el.innerHTML = `<div style="flex:1"><strong>${a.title}</strong><div class="muted">${new Date(a.datetime).toLocaleString()}</div></div><div style="display:flex;gap:8px"><button class='edit small'>Edit</button><button class='del small'>Delete</button></div>`;
+      el.querySelector('.edit').addEventListener('click', ()=>{editingApptId=a.id; apptFormWrap.style.display='block'; apptTitle.value=a.title; apptDatetime.value=a.datetime; apptNotes.value=a.notes});
+      el.querySelector('.del').addEventListener('click', async ()=>{ if(confirm('Delete appointment?')){ await idbDelete('appts', a.id); await renderAppts(); }});
+      apptList.appendChild(el);
+    }
+    updateDashboard();
+  }
+
+  // ------------------ Water ------------------
+  const waterGoalEl = document.getElementById('waterGoal');
+  const addCupBtn = document.getElementById('addCupBtn');
+  const undoCupBtn = document.getElementById('undoCupBtn');
+  const resetWaterBtn = document.getElementById('resetWaterBtn');
+  const waterHistory = document.getElementById('waterHistory');
+  const waterCountEl = document.getElementById('waterCount');
+
+  function todayKey(){const d=new Date(); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();}
+  async function addCup(){ const key=todayKey(); const rec = await idbGet('water', key) || {date:key, cups:0, entries:[]}; rec.cups++; rec.entries.push({time:new Date().toISOString()}); await idbPut('water', rec); await renderWater(); }
+  async function undoCup(){ const key=todayKey(); const rec= await idbGet('water',key); if(!rec || !rec.cups) return; rec.cups--; rec.entries.pop(); await idbPut('water', rec); await renderWater(); }
+  async function resetWater(){ if(!confirm('Reset today water?')) return; await idbPut('water',{date:todayKey(),cups:0,entries:[]}); await renderWater(); }
+
+  addCupBtn.addEventListener('click', addCup); undoCupBtn.addEventListener('click', undoCup); resetWaterBtn.addEventListener('click', resetWater);
+  waterGoalEl.addEventListener('change', ()=>updateDashboard());
+
+  async function renderWater(){ const rec = await idbGet('water', todayKey()) || {date:todayKey(),cups:0,entries:[]}; waterCountEl.textContent = rec.cups; waterTodayEl.textContent = rec.cups + ' / ' + (waterGoalEl.value||8);
+    // history show last 5 days
+    const all = await idbGetAll('water'); all.sort((a,b)=> new Date(b.date) - new Date(a.date)); waterHistory.innerHTML=''; for(const w of all.slice(0,5)){ const e = document.createElement('div'); e.className='item'; e.innerHTML = `<div><strong>${w.date}</strong><div class='muted'>${w.cups} cups</div></div>`; waterHistory.appendChild(e);} updateDashboard(); }
+
+  // ------------------ Dashboard update ------------------
+  async function updateDashboard(){ nowClock.textContent = new Date().toLocaleString(); updateNotifUI(); dailyTipEl.textContent = tips[(new Date()).getDate() % tips.length];
+    // next med
+    const meds = await idbGetAll('meds'); let next=null; const now=new Date(); for(const m of meds){ if(!m.times || !m.times.length) continue; for(const t of m.times){ const [hh,mm]=t.split(':').map(Number); const cand = new Date(now.getFullYear(),now.getMonth(),now.getDate(),hh,mm); if(cand < now) cand.setDate(cand.getDate()+1); const diff = cand - now; if(!next || diff < next.diff){ next = {med:m.name, time: cand, diff}; } } }
+    nextMedEl.textContent = next? (next.med + ' at ' + toHHMM(next.time)) : '—';
+    // upcoming appt
+    const appts = await idbGetAll('appts'); const upcoming = appts.map(a=>({a,dt:new Date(a.datetime)})).filter(x=>x.dt > now).sort((a,b)=>a.dt-b.dt)[0]; upcomingApptEl.textContent = upcoming? (upcoming.a.title + ' on ' + upcoming.dt.toLocaleString()) : '—';
+    // water summary already set in renderWater
+  }
+
+  // ------------------ Reminder loop (runs while app is open) ------------------
+  let lastNotified = {};
+  async function checkReminders(){
+    const now = new Date(); const hm = String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+    // medicines
+    const meds = await idbGetAll('meds'); for(const m of meds){ if(!m.active) continue; for(const t of m.times || []){ if(t===hm){ const key = m.id+'@'+t; if(!lastNotified[key] || Date.now()-lastNotified[key] > 60*1000*5){ lastNotified[key]=Date.now(); const title = 'Time for ' + m.name; const body = m.dose? (m.dose + ' — take now') : 'Please take your medicine'; showReminder(title, body); if(navigator.serviceWorker && navigator.serviceWorker.controller){ navigator.serviceWorker.controller.postMessage({cmd:'showNotification', title, body}); } } } } }
+    // appointments (notify 30 mins before)
+    const appts = await idbGetAll('appts'); for(const a of appts){ const dt=new Date(a.datetime); const diff = dt - now; const key = 'ap@'+a.id; if(diff>0 && diff < 30*60*1000 && (!lastNotified[key] || Date.now()-lastNotified[key] > 10*60*1000)){ lastNotified[key]=Date.now(); showReminder('Upcoming: '+a.title, 'Appointment at '+dt.toLocaleString()); } }
+  }
+
+  // run checks every 20s while page open
+  setInterval(checkReminders, 20000);
+  setInterval(updateDashboard, 15000);
+
+  // ------------------ Data export/import ------------------
+  async function exportAll(){ const meds = await idbGetAll('meds'); const appts = await idbGetAll('appts'); const water = await idbGetAll('water'); const meta = await idbGetAll('meta'); const out = {meds,appts,water,meta, exportedAt: (new Date()).toISOString()}; const blob = new Blob([JSON.stringify(out, null, 2)], {type:'application/json'}); const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='meditrack-backup-'+(new Date().toISOString().slice(0,10))+'.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  }
+  document.getElementById('exportData').addEventListener('click', exportAll);
+  document.getElementById('backupBtn').addEventListener('click', exportAll);
+
+  document.getElementById('importBtn').addEventListener('click', ()=>{ const inp = document.createElement('input'); inp.type='file'; inp.accept='application/json'; inp.onchange = async e=>{ const f = e.target.files[0]; if(!f) return; const txt = await f.text(); try{ const obj = JSON.parse(txt); if(obj.meds) for(const m of obj.meds) await idbPut('meds',m); if(obj.appts) for(const a of obj.appts) await idbPut('appts',a); if(obj.water) for(const w of obj.water) await idbPut('water',w); alert('Import done'); await refreshAll(); }catch(e){alert('Invalid file') } }; inp.click(); });
+
+  document.getElementById('clearAll').addEventListener('click', async ()=>{ if(!confirm('Clear all data? This is irreversible')) return; const db = await DB; const names = Array.from(db.objectStoreNames); const req = indexedDB.deleteDatabase(db.name); req.onsuccess = ()=>{ location.reload() }; req.onerror = ()=>alert('Could not clear'); });
+
+  // quick backup button
+  document.getElementById('backupBtn').addEventListener('click', exportAll);
+
+  // ------------------ install PWA + manifest blob ------------------
+  const manifest = {name:'MediTrack',short_name:'MediTrack',start_url:'.',display:'standalone',background_color:'#ecfeff',description:'Personal health reminders (local)'};
+  const manBlob = new Blob([JSON.stringify(manifest)],{type:'application/json'}); const manURL = URL.createObjectURL(manBlob);
+  const link = document.createElement('link'); link.rel='manifest'; link.href=manURL; document.head.appendChild(link);
+
+  // ------------------ start & final wiring ------------------
+  document.getElementById('requestNotif').addEventListener('click', requestNotifications);
+
+  async function refreshAll(){ await renderMeds(); await renderAppts(); await renderWater(); updateDashboard(); }
+  (async ()=>{ await registerSW(); await refreshAll(); updateNotifUI(); checkReminders(); })();
+
+  // small helper: export data button
+  document.getElementById('exportData').addEventListener('click', exportAll);
+
+  // update clock frequently
+  setInterval(()=>{ nowClock.textContent = new Date().toLocaleString()}, 1000);
+  </script>
+</body>
+</html>
